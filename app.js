@@ -39,10 +39,11 @@ const IC = {
   bulb:`M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z`,
   clip:`M9 3h6v3H9zM7 4.5H5V21h14V4.5h-2M9 13l2 2 4-4`, note:`M5 3h14v18H5zM9 8h6M9 12h6M9 16h3`,
   cap:`M12 4 2 9l10 5 10-5zM6 11v5c3 2 9 2 12 0v-5`, file:`M6 3h8l4 4v14H6zM14 3v4h4`,
+  flag:`M5 21V4M5 4h13l-3 4.5 3 4.5H5`,
   folder:`M3 6h6l2 2h10v11H3z`
 };
 const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n] || IC.sparkle}"/></svg>`;
-window.ic = ic; window.esc = esc; window.W = window.W || {};
+window.ICONS = IC; window.ic = ic; window.esc = esc; window.W = window.W || {};
 
 const LESSONS = [];
 C.units.forEach(u => u.lessons.forEach((l, i) => { l.unit = u; l.idx = i; l.gi = LESSONS.length; LESSONS.push(l); }));
@@ -51,6 +52,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('aai:' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('aai:' + k, JSON.stringify(v)); } catch (e) {} }
 };
+window.store = store;
 let prog = store.get('prog', {});
 let prac = store.get('prac', {});
 const isDone = l => (prog[l.id] ?? -1) >= l.steps.length - 1;
@@ -288,11 +290,11 @@ function syllabusView() {
   return `<div class="view"><div class="vh"><div class="crumb"><span>Course syllabus</span></div><h1>${C.code} · ${esc(C.title)}</h1>
   <p>From the foundations of LLMs to prompting, LLM apps, retrieval-augmented generation and deployed, safe AI agents. Five units in two modules, each with lectures, labs and self-learning.</p>
   <div class="row" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:14px"><div class="lt">${S.ltpsc.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>
-  <span class="pill p-amber">${ic('clock')}${esc(S.hours)}</span><a class="btn" href="#${LESSONS[0].id}" style="background:var(--hl)">${ic('play')}Start lesson 1</a></div></div>
+  <span class="pill p-amber">${ic('clock')}${esc(S.hours)}</span><a class="btn" href="#topics" style="background:var(--hl)">${ic('play')}Open the topics</a></div></div>
   <div class="ugrid">
-  <section class="card usec"><h2>Units &amp; lessons</h2><div class="tools">Module 1 covers Units 1–2. Module 2 covers Units 3–5.</div><div class="ulist">
-  ${C.units.map(u => `<div class="urow"><div class="no" style="background:var(--${u.color === 'green' ? 'hl' : u.color})">${u.n}</div><div><h3>${esc(u.title)}</h3><p>${esc(u.topics)}.</p><p><b style="color:var(--ink)">Tools:</b> ${esc(u.tools)} · <b style="color:var(--ink)">Practicals:</b> ${C.practices[u.id].length}</p>
-   <div class="ls">${u.lessons.map(l => `<a href="#${l.id}">${isDone(l) ? '✓ ' : ''}${esc(l.title)}</a>`).join('')}</div></div></div>`).join('')}</div></section>
+  <section class="card usec"><h2>Units &amp; topics</h2><div class="tools">Module 1 covers Units 1–2. Module 2 covers Units 3–5.</div><div class="ulist">
+  ${C.units.map(u => `<div class="urow"><div class="no" style="background:var(--${u.color === 'green' ? 'hl' : u.color})">${u.n}</div><div><h3>${esc(u.title)}</h3><div class="ls" style="margin-bottom:8px">${window.Atlas.syllabus(u)}</div><p><b style="color:var(--ink)">Tools:</b> ${esc(u.tools)} · <b style="color:var(--ink)">Practicals:</b> ${C.practices[u.id].length}</p>
+   <div class="ls"><b style="font-size:12px">Overviews:</b>${u.lessons.map(l => `<a href="#${l.id}">${isDone(l) ? '✓ ' : ''}${esc(l.title)}</a>`).join('')}</div></div></div>`).join('')}</div></section>
   <div class="two"><section class="card usec"><h2>Course objectives</h2><ol class="obj">${S.objectives.map(o => `<li>${esc(o)}</li>`).join('')}</ol></section>
   <section class="card usec"><h2>Text books</h2><ol class="books">${S.texts.map(t => `<li>${t}</li>`).join('')}</ol><h2 style="margin-top:14px">Reference books</h2><ol class="books">${S.refs.map(t => `<li>${t}</li>`).join('')}</ol></section></div>
   <section class="card usec"><h2>Course outcomes</h2><div class="tools">Bloom's level and mapping with programme outcomes (POs) and programme-specific outcomes (PSOs).</div>
@@ -302,21 +304,21 @@ function syllabusView() {
 }
 
 /* ---------- drawer, search, routing ---------- */
-const TABS = [['learn', 'Learn', 'book'], ['practice', 'Practice', 'clip'], ['cheatsheets', 'Cheatsheets', 'note'], ['syllabus', 'Syllabus', 'cap']];
+const TABS = [['topics', 'Topics', 'layers'], ['learn', 'Overviews', 'book'], ['practice', 'Practice', 'clip'], ['cheatsheets', 'Cheatsheets', 'note'], ['syllabus', 'Syllabus', 'cap']];
 function updateDrawer() {
   const lastL = byId[store.get('last', LESSONS[0].id)] || LESSONS[0];
-  $('#tabs').innerHTML = TABS.map(([k, t, i]) => `<a class="tab${(cur.view === 'lesson' ? 'learn' : cur.view) === k ? ' on' : ''}" href="#${k === 'learn' ? lastL.id : k}">${ic(i)}${t}</a>`).join('');
-  const openU = cur.L ? cur.L.unit.id : null;
+  $('#tabs').innerHTML = TABS.map(([k, t, i]) => `<a class="tab${(cur.view === 'lesson' ? 'learn' : cur.view === 'topic' ? 'topics' : cur.view) === k ? ' on' : ''}" href="#${k === 'learn' ? lastL.id : k}">${ic(i)}${t}</a>`).join('');
+  const A = window.Atlas, ct = A.current(), openU = cur.L ? cur.L.unit.id : ct ? ct.unit.id : null;
   $('#tree').innerHTML = C.units.map(u => {
-    const d = u.lessons.filter(isDone).length;
-    return `<div class="unit${u.id === openU || exp.has(u.id) ? ' exp' : ''}" data-u="${u.id}"><button aria-expanded="${u.id === openU || exp.has(u.id)}">${ic('chev', 'i chev')}<svg width="18" height="16" viewBox="0 0 24 20"><path d="M1 3h8l2 2.5h12V19H1z" fill="var(--${u.color === 'green' ? 'hlink' : u.color + '-i'})"/></svg>${String(u.n).padStart(2, '0')}. ${esc(u.title)}<span class="cnt">${d}/${u.lessons.length}</span></button>
-    <ul>${u.lessons.map(l => `<li><a href="#${l.id}" class="${cur.L === l && cur.view === 'lesson' ? 'cur' : ''}">${ic('file')}${esc(l.title)}${isDone(l) ? `<span class="dn">${ic('check')}</span>` : ''}</a></li>`).join('')}</ul></div>`;
+    const ts = A.topics.filter(t => t.unit === u), d = ts.filter(A.done).length;
+    return `<div class="unit${u.id === openU || exp.has(u.id) ? ' exp' : ''}" data-u="${u.id}"><button aria-expanded="${u.id === openU || exp.has(u.id)}">${ic('chev', 'i chev')}<svg width="18" height="16" viewBox="0 0 24 20"><path d="M1 3h8l2 2.5h12V19H1z" fill="var(--${u.color === 'green' ? 'hlink' : u.color + '-i'})"/></svg>${String(u.n).padStart(2, '0')}. ${esc(u.title)}<span class="cnt">${d}/${ts.length}</span></button>
+    <ul>${ts.map((t, i) => `<li><a href="#t/${t.id}" class="${ct === t ? 'cur' : ''}"><small class="tno">${u.n}.${i + 1}</small>${esc(t.title)}${A.done(t) ? `<span class="dn">${ic('check')}</span>` : ''}</a></li>`).join('')}<li class="lh">Overview lessons and labs</li>${u.lessons.map(l => `<li><a href="#${l.id}" class="${cur.L === l && cur.view === 'lesson' ? 'cur' : ''}">${ic('file')}${esc(l.title)}${isDone(l) ? `<span class="dn">${ic('check')}</span>` : ''}</a></li>`).join('')}</ul></div>`;
   }).join('');
   $('#tree').querySelectorAll('.unit>button').forEach(b => b.onclick = () => { const u = b.parentNode; u.classList.toggle('exp'); u.classList.contains('exp') ? exp.add(u.dataset.u) : exp.delete(u.dataset.u); b.setAttribute('aria-expanded', u.classList.contains('exp')); });
-  const dn = LESSONS.filter(isDone).length;
-  $('#lessonCount').textContent = `${LESSONS.length} lessons`;
-  $('#progTxt').textContent = `${dn} / ${LESSONS.length}`;
-  $('#progBar').style.width = (dn / LESSONS.length * 100) + '%';
+  const dn = A.count(), nt = A.topics.length;
+  $('#lessonCount').textContent = `${nt} topics`;
+  $('#progTxt').textContent = `${dn} / ${nt}`;
+  $('#progBar').style.width = (dn / nt * 100) + '%';
 }
 const exp = new Set();
 const drawer = $('#drawer');
@@ -324,13 +326,15 @@ const setDrawer = o => { drawer.classList.toggle('open', o); drawer.setAttribute
 $('#menuBtn').onclick = () => setDrawer(true);
 drawer.addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target.closest('a')) setDrawer(false); });
 
+window.updateDrawer = updateDrawer;
 const IDX = [];
+window.TOPICS.forEach(t => { IDX.push({ t: t.title, s: `Unit ${t.u} · topic · ${t.sub}`, h: 't/' + t.id }); t.scenes.forEach((c, i) => IDX.push({ t: c.title, s: `${t.title} · scene ${i + 1}`, h: `t/${t.id}/${i + 1}`, x: c.body.replace(/<[^>]+>/g, ' ') })); });
 LESSONS.forEach(l => { IDX.push({ t: l.title, s: `Unit ${l.unit.n} · lesson · ${l.sub}`, h: l.id }); l.steps.forEach((st, i) => IDX.push({ t: st.title, s: `${l.title} · step ${i + 1}`, h: i ? `${l.id}-s${i + 1}` : l.id, x: st.body.replace(/<[^>]+>/g, ' ') })); });
 C.units.forEach(u => { C.glossary[u.id].forEach(([t, d]) => IDX.push({ t, s: `Cheatsheet · ${d}`, h: 'cheatsheets', g: t })); C.practices[u.id].forEach(p => IDX.push({ t: p[0], s: `Practice · Unit ${u.n}`, h: 'practice' })); });
 const modal = $('#modal'), qi = $('#q'), res = $('#res'); let sel = 0, hits = [];
 function search() {
   const q = qi.value.trim().toLowerCase();
-  hits = (q ? IDX.filter(it => (it.t + ' ' + it.s + ' ' + (it.x || '')).toLowerCase().includes(q)).sort((a, b) => (b.t.toLowerCase().includes(q)) - (a.t.toLowerCase().includes(q))) : IDX.filter(i => !i.x && !i.g && i.s.includes('lesson'))).slice(0, 30);
+  hits = (q ? IDX.filter(it => (it.t + ' ' + it.s + ' ' + (it.x || '')).toLowerCase().includes(q)).sort((a, b) => (b.t.toLowerCase().includes(q)) - (a.t.toLowerCase().includes(q))) : IDX.filter(i => !i.x && !i.g && i.s.includes('topic ·'))).slice(0, 30);
   sel = 0;
   res.innerHTML = hits.length ? hits.map((h, i) => `<a href="#${h.h}" data-i="${i}" class="${i === 0 ? 'sel' : ''}"><b>${esc(h.t)}</b><small>${esc(h.s.slice(0, 110))}</small></a>`).join('') : `<div class="em">Nothing matches “${esc(qi.value)}”.</div>`;
 }
@@ -348,9 +352,10 @@ let pendingFilter = '';
 
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); modal.classList.contains('open') ? closeSearch() : openSearch(); return; }
-  if (e.key === 'Escape') { closeSearch(); setDrawer(false); return; }
+  if (e.key === 'Escape') { closeSearch(); setDrawer(false); document.body.classList.remove('fs3'); return; }
   if (modal.classList.contains('open') || e.target.closest('input,textarea,select,[contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === '/') { e.preventDefault(); openSearch(); return; }
+  if (cur.view === 'topic') return window.Atlas.key(e);
   if (cur.view !== 'lesson') return;
   if (e.key === 'ArrowRight') { e.preventDefault(); move(1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
@@ -369,6 +374,8 @@ function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   const app = $('#app');
   if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
+  const av = window.Atlas.route(h);
+  if (av) { cur = { view: av, L: null, s: 0 }; updateDrawer(); return; }
   if (h === 'practice' || h === 'cheatsheets' || h === 'syllabus') {
     cur = { view: h, L: null, s: 0 };
     app.innerHTML = h === 'practice' ? practiceView() : h === 'cheatsheets' ? cheatView() : syllabusView();
